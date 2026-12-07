@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Authenticated player's Apex Rush career stats, coin balance, and garage unlocks.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public driver display name."
+        },
+        "highScore": {
+          "type": "integer",
+          "description": "Highest arcade run score achieved."
+        },
+        "bestDistanceMeters": {
+          "type": "integer",
+          "description": "Longest distance driven in a single run in meters."
+        },
+        "totalCoins": {
+          "type": "integer",
+          "description": "Available coin balance for garage car unlocks."
+        },
+        "totalRuns": {
+          "type": "integer",
+          "description": "Total completed race runs."
+        },
+        "selectedCarId": {
+          "type": "string",
+          "enum": ["apex_gt", "cyan_viper", "solar_drift", "phantom_rs"],
+          "description": "Currently equipped car identifier."
+        },
+        "unlockedCarIds": {
+          "type": "array",
+          "description": "Bounded list of unlocked car IDs (always includes apex_gt)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "highScore",
+        "bestDistanceMeters",
+        "totalCoins",
+        "totalRuns",
+        "selectedCarId",
+        "unlockedCarIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RaceRun": {
+      "title": "RaceRun",
+      "description": "Immutable record of a completed highway race run for a player.",
+      "type": "object",
+      "properties": {
+        "score": {
+          "type": "integer",
+          "description": "Final score earned in the run."
+        },
+        "distanceMeters": {
+          "type": "integer",
+          "description": "Total distance driven in meters."
+        },
+        "coinsCollected": {
+          "type": "integer",
+          "description": "Coins picked up during the run."
+        },
+        "topSpeedKmh": {
+          "type": "integer",
+          "description": "Peak speed reached in km/h."
+        },
+        "nearMisses": {
+          "type": "integer",
+          "description": "Number of close-call traffic overtakes."
+        },
+        "carId": {
+          "type": "string",
+          "enum": ["apex_gt", "cyan_viper", "solar_drift", "phantom_rs"],
+          "description": "Car used during the run."
+        },
+        "trackTheme": {
+          "type": "string",
+          "enum": ["MIDNIGHT_COAST", "NEON_METRO", "SUNSET_CANYON"],
+          "description": "Highway environment theme selected for the run."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "score",
+        "distanceMeters",
+        "coinsCollected",
+        "topSpeedKmh",
+        "nearMisses",
+        "carId",
+        "trackTheme",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Publicly readable high-score entry per signed-in player (contains no PII).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the driver."
+        },
+        "driverName": {
+          "type": "string",
+          "description": "Driver callsign shown on the global leaderboard."
+        },
+        "highScore": {
+          "type": "integer",
+          "description": "Player's best score."
+        },
+        "bestDistanceMeters": {
+          "type": "integer",
+          "description": "Player's longest run in meters."
+        },
+        "carId": {
+          "type": "string",
+          "enum": ["apex_gt", "cyan_viper", "solar_drift", "phantom_rs"],
+          "description": "Equipped car ID for badge display."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "driverName",
+        "highScore",
+        "bestDistanceMeters",
+        "carId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Private career profile, coin balance, and unlocked cars for a signed-in player."
+    },
+    "/users/{userId}/runs/{runId}": {
+      "schema": { "$ref": "#/entities/RaceRun" },
+      "description": "Recent race telemetry history scoped under the owning player."
+    },
+    "/leaderboard/{entryUserId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Global high-score leaderboard entries, writable only by the owning player."
+    }
+  }
+}

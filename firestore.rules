@@ -1,0 +1,170 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCarId(carId) {
+      return carId is string && carId.size() >= 1 && carId.size() <= 32 &&
+             carId in ['apex_gt', 'cyan_viper', 'solar_drift', 'phantom_rs'];
+    }
+
+    function isValidTrackTheme(theme) {
+      return theme is string && theme.size() >= 1 && theme.size() <= 32 &&
+             theme in ['MIDNIGHT_COAST', 'NEON_METRO', 'SUNSET_CANYON'];
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.highScore is int && data.highScore >= 0 && data.highScore <= 100000000 &&
+             data.bestDistanceMeters is int && data.bestDistanceMeters >= 0 && data.bestDistanceMeters <= 10000000 &&
+             data.totalCoins is int && data.totalCoins >= 0 && data.totalCoins <= 100000000 &&
+             data.totalRuns is int && data.totalRuns >= 0 && data.totalRuns <= 1000000 &&
+             isValidCarId(data.selectedCarId) &&
+             data.unlockedCarIds is list && data.unlockedCarIds.size() >= 1 && data.unlockedCarIds.size() <= 10 &&
+             data.unlockedCarIds[0] is string &&
+             data.unlockedCarIds.hasAll(['apex_gt']) &&
+             data.selectedCarId in data.unlockedCarIds &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRaceRun(data) {
+      return data.score is int && data.score >= 0 && data.score <= 100000000 &&
+             data.distanceMeters is int && data.distanceMeters >= 0 && data.distanceMeters <= 10000000 &&
+             data.coinsCollected is int && data.coinsCollected >= 0 && data.coinsCollected <= 100000 &&
+             data.topSpeedKmh is int && data.topSpeedKmh >= 0 && data.topSpeedKmh <= 500 &&
+             data.nearMisses is int && data.nearMisses >= 0 && data.nearMisses <= 10000 &&
+             isValidCarId(data.carId) &&
+             isValidTrackTheme(data.trackTheme) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 40 &&
+             data.highScore is int && data.highScore >= 0 && data.highScore <= 100000000 &&
+             data.bestDistanceMeters is int && data.bestDistanceMeters >= 0 && data.bestDistanceMeters <= 10000000 &&
+             isValidCarId(data.carId) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User Profile & Garage State ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'highScore', 'bestDistanceMeters',
+                         'totalCoins', 'totalRuns', 'selectedCarId', 'unlockedCarIds',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'highScore', 'bestDistanceMeters',
+                         'totalCoins', 'totalRuns', 'selectedCarId', 'unlockedCarIds',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       isValidPlayerProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidPlayerProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().highScore >= existing().highScore &&
+                       incoming().bestDistanceMeters >= existing().bestDistanceMeters &&
+                       incoming().totalRuns >= existing().totalRuns &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'highScore', 'bestDistanceMeters', 'totalCoins',
+                         'totalRuns', 'selectedCarId', 'unlockedCarIds', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(userId);
+
+      // --- User Race Runs History Subcollection ---
+      match /runs/{runId} {
+        allow get: if isSignedIn() && request.auth.uid == userId && isValidId(runId);
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(runId) &&
+                         incoming().keys().hasAll([
+                           'score', 'distanceMeters', 'coinsCollected', 'topSpeedKmh',
+                           'nearMisses', 'carId', 'trackTheme', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'score', 'distanceMeters', 'coinsCollected', 'topSpeedKmh',
+                           'nearMisses', 'carId', 'trackTheme', 'createdAt'
+                         ]) &&
+                         isValidRaceRun(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(runId);
+      }
+    }
+
+    // --- Global Leaderboard (Non-PII Public High Scores) ---
+    match /leaderboard/{entryUserId} {
+      allow get: if isSignedIn() && isValidId(entryUserId);
+      allow list: if isSignedIn() && resource.data.highScore >= 0;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == entryUserId &&
+                       isValidId(entryUserId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'driverName', 'highScore', 'bestDistanceMeters',
+                         'carId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'driverName', 'highScore', 'bestDistanceMeters',
+                         'carId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       request.auth.uid == entryUserId &&
+                       isValidId(entryUserId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().highScore >= existing().highScore &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'driverName', 'highScore', 'bestDistanceMeters', 'carId', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == entryUserId && isValidId(entryUserId);
+    }
+  }
+}

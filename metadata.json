@@ -1,0 +1,6 @@
+{
+  "name": "Apex Rush",
+  "description": "High-speed arcade highway racing game with drift boosts, custom garage cars, and cloud leaderboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
